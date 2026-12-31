@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teleplex</title>
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<style>
+@font-face { font-family: TeleplexSans; font-weight: 500; src: url(/medium.ttf); }
+@font-face { font-family: TeleplexSans; font-weight: 700; src: url(/bold.ttf); }
+:root { --night: #000; --dusk: #141112; --haze: #2b2527; --ash: #574d50; --lamp: #f7f0ec; --ink: #1a1214; --text: #f5f0ee; --quiet: #aba2a2; --garnet: #c2183a; --deep: #7d0f26; --rose: #ff7d92; --bar: 68px; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html { color-scheme: dark; scrollbar-color: var(--ash) transparent; }
+#chats, dialog, #sort-list { scrollbar-width: thin; }
+body { margin: 0; background: var(--night); color: var(--text); font: 500 16px/1.45 TeleplexSans, system-ui, sans-serif; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3, b { font-weight: 700; line-height: 1.2; }
+h1 { font-size: 30px; letter-spacing: -.01em; }
+h2 { font-size: 20px; }
+p { color: var(--quiet); max-width: 62ch; }
+.small { color: var(--quiet); font-size: 14px; line-height: 1.4; }
+.error { color: var(--rose); min-height: 1.4em; }
+a { color: var(--rose); }
+svg.ic { width: 24px; height: 24px; fill: currentColor; flex: none; display: block; }
+button, input, select { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border-radius: 24px; background: var(--haze); font-weight: 700; white-space: nowrap; }
+.btn.main { background: var(--garnet); }
+.btn:active { background: var(--lamp); color: var(--ink); }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; }
+.box { width: 100%; min-width: 0; height: 48px; padding: 0 16px; background: var(--dusk); border: 0; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--haze); outline-offset: 0; }
+.box::placeholder { color: var(--quiet); }
+.find { position: relative; flex: 1; min-width: 0; }
+.find svg { position: absolute; left: 14px; top: 12px; color: var(--quiet); pointer-events: none; }
+.find .box { padding-left: 48px; }
+.line { display: flex; gap: 10px; align-items: center; }
+
+/* Frame: tabs along the bottom on a phone, a sidebar on anything wide */
+#side { position: fixed; z-index: 5; inset: auto 0 0 0; background: var(--night); box-shadow: 0 -1px var(--haze); padding-bottom: env(safe-area-inset-bottom); }
+#side .brand { display: none; }
+#pages { display: grid; grid-template-columns: repeat(3, 1fr); height: var(--bar); }
+#pages button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--quiet); font-size: 13px; font-weight: 700; }
+#pages button span { display: grid; place-items: center; width: 60px; height: 30px; border-radius: 15px; }
+#pages [aria-current=page] { color: var(--text); }
+#pages [aria-current=page] span { background: var(--garnet); }
+main { padding: 24px 20px calc(var(--bar) + 40px + env(safe-area-inset-bottom)); max-width: 1240px; margin: 0 auto; overflow-x: clip; }
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 21px; }
+.brand svg { width: 36px; flex: none; }
+
+/* Remote */
+#page-remote { display: grid; gap: 20px; }
+.screen { position: relative; border-radius: 20px; background: var(--dusk); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; min-height: 96px; padding: 20px; }
+.screen.on { background: linear-gradient(160deg, var(--garnet), var(--deep) 75%); }
+.screen h2 { font-size: 24px; overflow-wrap: anywhere; }
+.screen p { color: inherit; opacity: .8; }
+.seats { position: absolute; right: 18px; top: 20px; width: 92px; opacity: .9; }
+.screen:not(.on) p { max-width: 62%; }
+input[type=range] { appearance: none; -webkit-appearance: none; width: 100%; height: 28px; margin: 12px 0 0; background: none; cursor: pointer; --at: 0%; }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--lamp) var(--at), #ffffff40 var(--at)); }
+input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--lamp) var(--at), #ffffff40 var(--at)); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--lamp); }
+input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--lamp); }
+.times { display: flex; justify-content: space-between; font-size: 14px; font-variant-numeric: tabular-nums; }
+#speeds { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 14px; padding: 4px; border-radius: 14px; background: #0004; }
+#intro { margin-top: 14px; }
+#intro .line { justify-content: center; gap: 8px; margin-top: 8px; }
+#intro .btn { padding: 0 14px; font-size: 14px; white-space: nowrap; }
+#speeds button { height: 38px; border-radius: 10px; font-weight: 700; font-size: 15px; }
+#speeds [aria-pressed=true] { background: var(--lamp); color: var(--ink); }
+#more { position: absolute; right: 10px; top: 10px; width: 48px; height: 48px; border-radius: 24px; display: grid; place-items: center; }
+#more[aria-expanded=true] { background: #0004; }
+.screen.on h2 { padding-right: 44px; }
+.remote { width: 100%; max-width: 380px; margin: 0 auto; display: grid; gap: 12px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tools { display: flex; justify-content: space-between; }
+.tools button { min-width: 48px; height: 48px; border-radius: 24px; background: var(--dusk); display: grid; place-items: center; }
+.tools span { display: flex; align-items: center; gap: 8px; padding: 0 18px; font-weight: 700; font-size: 15px; }
+.tools button:active, .tools [aria-expanded=true] { background: var(--lamp); color: var(--ink); }
+#off { color: var(--rose); }
+.pad { position: relative; height: clamp(210px, calc(100dvh - 505px), 340px); border-radius: 40px; background: var(--dusk); box-shadow: inset 0 0 0 1px var(--haze); overflow: hidden; touch-action: none; cursor: pointer; }
+.pad canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.screen.on ~ .remote .pad { height: clamp(180px, calc(100dvh - 558px), 340px); }
+#pad-hint { position: absolute; left: 50%; bottom: 14px; translate: -50%; padding: 4px 12px; background: var(--dusk); white-space: nowrap; pointer-events: none; }
+.dial { position: relative; width: min(100%, 290px); margin: 0 auto; aspect-ratio: 1; border-radius: 50%; background: var(--dusk); box-shadow: inset 0 0 0 1px var(--haze); overflow: hidden; display: grid; transform: rotate(45deg); grid-template: 1fr 1fr / 1fr 1fr; gap: 3px; }
+.dial button { display: grid; place-items: center; color: var(--text); background: var(--dusk); }
+.dial button svg { width: 42px; height: 42px; transform: rotate(-45deg); }
+.dial button:active { background: var(--haze); }
+.dial .ok { position: absolute; inset: 31%; border-radius: 50%; background: var(--garnet); font-weight: 700; font-size: 22px; box-shadow: 0 0 0 7px var(--night); }
+.dial .ok span { transform: rotate(-45deg); }
+.dial .ok:active { background: var(--lamp); color: var(--ink); }
+.dial button:focus-visible { outline-offset: -6px; }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.keys button { height: 58px; border-radius: 18px; background: var(--dusk); display: grid; place-items: center; }
+.keys button svg { width: 28px; height: 28px; }
+.keys button:active { background: var(--lamp); color: var(--ink); }
+.keys .play { background: var(--haze); }
+.rocker { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 58px; border-radius: 29px; background: var(--dusk); overflow: hidden; color: var(--quiet); font-weight: 700; font-size: 15px; }
+.rocker button { height: 100%; display: grid; place-items: center; color: var(--text); }
+.rocker button svg { width: 28px; height: 28px; }
+.rocker button:active { background: var(--lamp); color: var(--ink); }
+.rocker button:focus-visible { outline-offset: -5px; border-radius: 29px; }
+.dial button, .rocker button { touch-action: none; }
+#typer .btn { width: 56px; padding: 0; }
+.shelf { min-width: 0; }
+.shelf h2 { margin-bottom: 12px; }
+#quick { display: flex; gap: 12px; overflow-x: auto; margin: 0 -20px; padding: 3px 20px; scrollbar-width: none; }
+#quick .title { flex: 0 0 116px; }
+#quick.wide .title { flex-basis: 190px; }
+
+/* Library */
+.top { display: grid; gap: 14px; margin-bottom: 20px; }
+.bar { display: flex; gap: 10px; align-items: center; min-width: 0; }
+#kinds { display: flex; gap: 6px; overflow-x: auto; flex: 1; scrollbar-width: none; margin-left: -20px; padding: 3px 0 3px 20px; }
+#kinds button { flex: none; height: 38px; padding: 0 15px; border-radius: 19px; background: var(--dusk); color: var(--quiet); font-weight: 700; font-size: 15px; }
+#kinds [aria-pressed=true] { background: var(--lamp); color: var(--ink); }
+.pick { position: relative; flex: none; }
+#sorts { display: flex; align-items: center; gap: 4px; height: 38px; padding: 0 8px 0 15px; border-radius: 19px; background: var(--dusk); font-weight: 700; font-size: 15px; }
+#sorts svg { width: 22px; height: 22px; transition: rotate .15s; }
+#sorts[aria-expanded=true] { background: var(--haze); }
+#sorts[aria-expanded=true] svg { rotate: 180deg; }
+#sort-list { position: absolute; z-index: 4; right: 0; top: 46px; min-width: 168px; margin: 0; padding: 6px; list-style: none; border-radius: 18px; background: var(--haze); box-shadow: 0 0 0 1px var(--ash), 0 14px 40px #000; }
+#sort-list li { padding: 11px 14px; border-radius: 12px; font-weight: 700; cursor: pointer; outline: 0; }
+#sort-list li:hover, #sort-list li:focus { background: var(--ash); }
+#sort-list [aria-selected=true], #sort-list [aria-selected=true]:hover { background: var(--garnet); }
+#sort-list [aria-selected=true]:focus-visible { outline: 3px solid var(--lamp); outline-offset: -3px; }
+#titles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 18px 12px; }
+#titles.wide { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); }
+.title { display: block; text-align: left; min-width: 0; }
+.poster > img { position: absolute; left: 8%; bottom: 8%; max-width: 60%; max-height: 35%; }
+.poster { position: relative; display: flex; align-items: flex-end; aspect-ratio: 2 / 3; border-radius: 12px; background: var(--ground, var(--dusk)) center / cover; overflow: hidden; }
+.wide .poster { aspect-ratio: 16 / 9; }
+.poster em { font-style: normal; font-weight: 700; font-size: 15px; line-height: 1.2; padding: 34px 10px 10px; width: 100%; background: linear-gradient(transparent, var(--ground) 70%); overflow-wrap: break-word; hyphens: auto; }
+#status { margin-top: 4px; }
+.title .small { display: block; margin-top: 7px; font-size: 13px; }
+.title.off .poster { opacity: .3; }
+.empty { padding: 48px 0; color: var(--quiet); }
+
+/* Setup */
+.group { margin-bottom: 34px; }
+.group h2 { margin-bottom: 12px; }
+.cards { display: grid; gap: 10px; }
+.choice { position: relative; display: block; padding: 16px 52px 16px 18px; border-radius: 16px; background: var(--dusk); cursor: pointer; }
+.choice b, .choice span { display: block; }
+.choice b { font-size: 17px; margin-bottom: 2px; }
+.choice input { position: absolute; opacity: 0; }
+.choice::after { content: ""; position: absolute; right: 18px; top: 18px; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ash); }
+.choice:has(input:checked) { background: var(--haze); }
+.choice:has(input:checked)::after { box-shadow: inset 0 0 0 6px var(--garnet); background: var(--lamp); }
+.choice:has(input:focus-visible) { outline: 3px solid var(--lamp); outline-offset: 2px; }
+.list { border-radius: 16px; background: var(--dusk); overflow: hidden; }
+.row { display: flex; align-items: center; gap: 16px; padding: 13px 18px; min-height: 60px; cursor: pointer; }
+.row + .row { box-shadow: 0 -1px var(--haze); }
+.row > div { flex: 1; min-width: 0; }
+.row b { display: block; }
+.person { cursor: default; gap: 10px; }
+.person b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person .btn { flex: none; height: 40px; min-height: 0; padding: 0 16px; }
+.person .drop { width: 40px; padding: 0; }
+.face { flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--haze); font-weight: 700; }
+.face img { width: 100%; height: 100%; object-fit: cover; }
+#chats .row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 48px; height: 28px; margin: 0; border-radius: 14px; background: var(--ash); cursor: pointer; transition: background .15s; }
+input[type=checkbox]::before { content: ""; position: absolute; left: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--lamp); transition: translate .15s; }
+input[type=checkbox]:checked { background: var(--garnet); }
+input[type=checkbox]:checked::before { translate: 20px; }
+.small-btn { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--haze); flex: none; }
+#daily .row { cursor: default; gap: 8px; }
+#daily .row i { font-style: normal; font-weight: 700; color: var(--quiet); width: 22px; }
+#daily:not(:empty) { margin-bottom: 10px; }
+#daily-picker { margin-top: 10px; max-height: 420px; overflow: auto; scrollbar-width: thin; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; margin-top: 10px; border-radius: 14px; background: var(--night); }
+.seg button { min-height: 38px; border-radius: 10px; font-weight: 700; font-size: 14px; }
+.seg [aria-pressed=true] { background: var(--garnet); }
+#picker { margin-top: 12px; display: grid; gap: 10px; }
+#chats { max-height: 420px; overflow: auto; }
+
+/* Title sheet: from the bottom on a phone, from the side on a laptop */
+dialog { color: inherit; background: var(--dusk); border: 0; padding: 0; margin: auto 0 0; width: 100%; max-width: 100%; max-height: 92dvh; border-radius: 24px 24px 0 0; }
+dialog::backdrop { background: #000b; }
+dialog[open] { animation: rise .22s ease-out; }
+@keyframes rise { from { translate: 0 40px; opacity: 0; } }
+.sheet { display: grid; gap: 22px; padding: 22px 20px calc(24px + env(safe-area-inset-bottom)); }
+.sheet .head { display: grid; grid-template-columns: 104px 1fr 44px; gap: 16px; align-items: start; }
+.sheet .head.wide { grid-template-columns: 150px 1fr 44px; }
+.sheet h2 { font-size: 22px; overflow-wrap: anywhere; }
+.sheet .poster { width: 100%; }
+.sheet .box { background: var(--night); }
+.sheet .row { padding: 0; min-height: 44px; }
+.field { display: grid; gap: 8px; }
+.close { width: 44px; height: 44px; border-radius: 50%; background: var(--haze); display: grid; place-items: center; }
+.acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+#toast { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--bar) + 18px + env(safe-area-inset-bottom)); translate: -50%; width: max-content; max-width: calc(100vw - 32px); padding: 12px 20px; border-radius: 16px; background: var(--lamp); color: var(--ink); font-weight: 700; }
+
+/* Connecting and keys */
+#login { max-width: 360px; margin: 0 auto; padding: 12dvh 24px 24px; display: grid; gap: 16px; }
+#code { height: 68px; font-size: 30px; font-weight: 700; letter-spacing: .3em; text-indent: .3em; text-transform: uppercase; text-align: center; padding: 0; }
+#page-keys { display: grid; gap: 24px; }
+.steps { align-content: start; list-style: none; counter-reset: n; margin: 0; padding: 0; display: grid; gap: 20px; max-width: 60ch; }
+.steps li { counter-increment: n; display: grid; grid-template-columns: 34px 1fr; gap: 14px; }
+.steps li::before { content: counter(n); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--haze); font-weight: 700; }
+#keys { display: grid; gap: 16px; padding: 20px; border-radius: 20px; background: var(--dusk); align-content: start; }
+#keys .box { background: var(--night); }
+
+@media (min-width: 900px) {
+  :root { --bar: 0px; }
+  body { padding-left: 232px; }
+  body:has(#side[hidden]), body:has(#app[hidden]) { padding-left: 0; }
+  #side { inset: 0 auto 0 0; width: 232px; padding: 28px 16px; box-shadow: 1px 0 var(--haze); }
+  #side .brand { display: flex; padding: 0 12px; margin-bottom: 30px; }
+  #pages { display: grid; grid-template-columns: 1fr; height: auto; gap: 4px; }
+  #pages button { flex-direction: row; justify-content: flex-start; gap: 16px; height: 48px; padding: 0 14px; border-radius: 12px; font-size: 16px; }
+  #pages button span { width: auto; height: auto; background: none !important; }
+  #pages button:hover { color: var(--text); background: var(--dusk); }
+  #pages [aria-current=page], #pages [aria-current=page]:hover { background: var(--garnet); }
+  main { padding: 40px 44px 60px; }
+  #page-remote { grid-template-columns: minmax(0, 1fr) 320px; gap: 26px 56px; align-items: start; }
+  .screen { min-height: 330px; padding: 30px; }
+  .screen:not(.on) p { max-width: none; }
+  .pad, .screen.on ~ .remote .pad { height: 300px; }
+  .screen h2 { font-size: 34px; }
+  .seats { width: 220px; right: 30px; top: 28px; }
+  .remote { grid-column: 2; grid-row: 1 / span 2; }
+  #quick, #quick.wide { margin: 0; padding: 3px 3px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; row-gap: 0; overflow: hidden; }
+  #quick.wide { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+  #kinds { margin-left: 0; padding-left: 3px; }
+  .top { grid-template-columns: 1fr minmax(260px, 380px); align-items: center; }
+  .top .bar { grid-column: 1 / -1; }
+  #titles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 16px; }
+  #titles.wide { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  .title .poster { transition: scale .15s; }
+  .title:hover .poster { scale: 1.03; }
+  #page-setup { max-width: 760px; }
+  .cards { grid-template-columns: 1fr 1fr; }
+  dialog { margin: 0 0 0 auto; width: 440px; height: 100dvh; max-height: 100dvh; border-radius: 24px 0 0 24px; }
+  @keyframes rise { from { translate: 40px 0; opacity: 0; } }
+  .sheet { padding: 28px; }
+  #toast { left: calc(50% + 116px); bottom: 28px; }
+  #page-keys { grid-template-columns: minmax(0, 1fr) 400px; column-gap: 56px; max-width: 1000px; margin: 4dvh auto 0; }
+  #page-keys > header { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<form id="login" hidden>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 160" width="230" aria-hidden="true"><path fill="#2B2527" d="M22,22h144a8,8 0,0 1,8 8v80a8,8 0,0 1,-8 8h-144a8,8 0,0 1,-8 -8v-80a8,8 0,0 1,8 -8z"/><path fill="#574D50" d="M65,126h58a3,3 0,0 1,3 3v0a3,3 0,0 1,-3 3h-58a3,3 0,0 1,-3 -3v-0a3,3 0,0 1,3 -3z"/><path fill="#C2183A" d="M36,38h48a6,6 0,0 1,6 6v28a6,6 0,0 1,-6 6h-48a6,6 0,0 1,-6 -6v-28a6,6 0,0 1,6 -6z"/><path fill="#F7F0EC" d="M54.24,50l13.76,8l-13.76,8z"/><path fill="#574D50" d="M106,38h46a6,6 0,0 1,6 6v28a6,6 0,0 1,-6 6h-46a6,6 0,0 1,-6 -6v-28a6,6 0,0 1,6 -6z"/><path fill="#F7F0EC" d="M208,34h38a12,12 0,0 1,12 12v88a12,12 0,0 1,-12 12h-38a12,12 0,0 1,-12 -12v-88a12,12 0,0 1,12 -12z"/><path fill="#1A1214" d="M207,44h40a5,5 0,0 1,5 5v76a5,5 0,0 1,-5 5h-40a5,5 0,0 1,-5 -5v-76a5,5 0,0 1,5 -5z"/><path fill="#C2183A" d="M214,87a13,13 0,1 0,26 0a13,13 0,1 0,-26 0z"/><path fill="#574D50" d="M223,53h8a3,3 0,0 1,3 3v2a3,3 0,0 1,-3 3h-8a3,3 0,0 1,-3 -3v-2a3,3 0,0 1,3 -3z"/><path fill="#574D50" d="M223,113h8a3,3 0,0 1,3 3v2a3,3 0,0 1,-3 3h-8a3,3 0,0 1,-3 -3v-2a3,3 0,0 1,3 -3z"/><path fill="none" stroke="#C2183A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M182,92h-4"/></svg>
+  <h1>Connect to your TV</h1>
+  <p>Type the code shown on your TV.</p>
+  <input class="box" type="text" id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code from the TV">
+  <button class="btn main">Continue</button>
+  <p class="error" id="login-error" role="alert"></p>
+</form>
+
+<div id="app" hidden>
+<aside id="side"><div class="brand"><svg viewBox="0 0 52 52" aria-hidden="true"><path fill="#E5294F" stroke="#E5294F" stroke-width="1.92" stroke-linejoin="round" d="M7.8,2L22.2,2L49.4,26L33.4,26z"/><path fill="#AD1433" stroke="#AD1433" stroke-width="1.92" stroke-linejoin="round" d="M33.4,26L49.4,26L22.2,50L7.8,50z"/><path fill="#F7F0EC" stroke="#F7F0EC" stroke-width="1.92" stroke-linejoin="round" d="M3,18.8L25.4,26L3,33.2z"/></svg>Teleplex</div><nav id="pages" aria-label="Pages"></nav></aside>
+<main>
+
+<section id="page-keys" hidden>
+  <header class="field"><svg viewBox="0 0 280 110" width="230" aria-hidden="true"><path fill="#2B2527" d="M18,14h130a10,10 0,0 1,10 10v64a10,10 0,0 1,-10 10h-130a10,10 0,0 1,-10 -10v-64a10,10 0,0 1,10 -10z"/><path fill="#574D50" d="M28,32h52a4,4 0,0 1,4 4v0a4,4 0,0 1,-4 4h-52a4,4 0,0 1,-4 -4v-0a4,4 0,0 1,4 -4z"/><path fill="#574D50" d="M28,50h88a4,4 0,0 1,4 4v0a4,4 0,0 1,-4 4h-88a4,4 0,0 1,-4 -4v-0a4,4 0,0 1,4 -4z"/><path fill="#574D50" d="M28,68h72a4,4 0,0 1,4 4v0a4,4 0,0 1,-4 4h-72a4,4 0,0 1,-4 -4v-0a4,4 0,0 1,4 -4z"/><circle cx="196" cy="56" r="24" fill="none" stroke="#C2183A" stroke-width="11"/><path fill="none" stroke="#C2183A" stroke-width="11" stroke-linecap="round" d="M221,56h50M252,56v16M268,56v12"/></svg><h1>Get your Telegram keys</h1>
+  <p>Telegram asks every app to identify itself with an API ID and hash. Teleplex is open source, so you use your own. They're free and take about two minutes.</p></header>
+  <ol class="steps">
+    <li><div>Open <a href="https://my.telegram.org/apps" target="_blank" rel="noopener noreferrer">my.telegram.org/apps</a> and sign in with your phone number. Telegram sends the code to your Telegram app, not by SMS.</div></li>
+    <li><div>Fill in the form. For the title, write anything, such as <b>My TV</b>. The short name needs 5 to 32 letters or digits, such as <b>mytvapp</b>. Choose <b>Android</b> and leave the rest empty.</div></li>
+    <li><div>Press <b>Create application</b>. The next page shows your <b>api_id</b> and <b>api_hash</b>. Copy both here.</div></li>
+  </ol>
+  <form id="keys">
+    <label class="field"><b>api_id</b><input class="box" type="text" id="api-id" inputmode="numeric" autocomplete="off" placeholder="1234567"></label>
+    <label class="field"><b>api_hash</b><input class="box" type="text" id="api-hash" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="32 letters and digits"></label>
+    <p class="error" id="keys-error" role="alert"></p>
+    <button class="btn main">Send to the TV</button>
+    <p class="small">Keep the hash to yourself. It's stored on your TV and used only to talk to Telegram, but it travels over your home network unencrypted, so do this on Wi-Fi you trust.</p>
+  </form>
+  <button class="btn restore" type="button">Restore a backup instead</button>
+</section>
+
+<section id="page-signin" hidden class="field">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 160" width="230" aria-hidden="true"><path fill="#2B2527" d="M22,22h144a8,8 0,0 1,8 8v80a8,8 0,0 1,-8 8h-144a8,8 0,0 1,-8 -8v-80a8,8 0,0 1,8 -8z"/><path fill="#574D50" d="M65,126h58a3,3 0,0 1,3 3v0a3,3 0,0 1,-3 3h-58a3,3 0,0 1,-3 -3v-0a3,3 0,0 1,3 -3z"/><path fill="#C2183A" d="M36,38h48a6,6 0,0 1,6 6v28a6,6 0,0 1,-6 6h-48a6,6 0,0 1,-6 -6v-28a6,6 0,0 1,6 -6z"/><path fill="#F7F0EC" d="M54.24,50l13.76,8l-13.76,8z"/><path fill="#574D50" d="M106,38h46a6,6 0,0 1,6 6v28a6,6 0,0 1,-6 6h-46a6,6 0,0 1,-6 -6v-28a6,6 0,0 1,6 -6z"/><path fill="#F7F0EC" d="M208,34h38a12,12 0,0 1,12 12v88a12,12 0,0 1,-12 12h-38a12,12 0,0 1,-12 -12v-88a12,12 0,0 1,12 -12z"/><path fill="#1A1214" d="M207,44h40a5,5 0,0 1,5 5v76a5,5 0,0 1,-5 5h-40a5,5 0,0 1,-5 -5v-76a5,5 0,0 1,5 -5z"/><path fill="#C2183A" d="M214,87a13,13 0,1 0,26 0a13,13 0,1 0,-26 0z"/><path fill="#574D50" d="M223,53h8a3,3 0,0 1,3 3v2a3,3 0,0 1,-3 3h-8a3,3 0,0 1,-3 -3v-2a3,3 0,0 1,3 -3z"/><path fill="#574D50" d="M223,113h8a3,3 0,0 1,3 3v2a3,3 0,0 1,-3 3h-8a3,3 0,0 1,-3 -3v-2a3,3 0,0 1,3 -3z"/><path fill="none" stroke="#C2183A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M182,92h-4"/></svg>
+  <h1 id="signin-title"></h1>
+  <p id="signin-text"></p>
+</section>
+
+<section id="page-remote" hidden>
+  <div class="screen" id="screen">
+    <svg class="seats" id="idle-art" viewBox="0 0 280 160" aria-hidden="true"><rect x="57" y="12" width="166" height="84" rx="10" fill="none" stroke="#574D50" stroke-width="3"/><path fill="#2B2527" d="M34 146v-12a12 12 0 0 1 12-12h12a12 12 0 0 1 12 12v12z"/><path fill="#2B2527" d="M82 146v-12a12 12 0 0 1 12-12h12a12 12 0 0 1 12 12v12z"/><path fill="#2B2527" d="M130 146v-12a12 12 0 0 1 12-12h12a12 12 0 0 1 12 12v12z"/><path fill="#2B2527" d="M178 146v-12a12 12 0 0 1 12-12h12a12 12 0 0 1 12 12v12z"/><path fill="#2B2527" d="M226 146v-12a12 12 0 0 1 12-12h12a12 12 0 0 1 12 12v12z"/></svg>
+    <button id="more" hidden aria-label="Speed and intro" aria-expanded="false" aria-controls="extra"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M451.5-131.5Q440-143 440-160v-160q0-17 11.5-28.5T480-360q17 0 28.5 11.5T520-320v40h280q17 0 28.5 11.5T840-240q0 17-11.5 28.5T800-200H520v40q0 17-11.5 28.5T480-120q-17 0-28.5-11.5ZM160-200q-17 0-28.5-11.5T120-240q0-17 11.5-28.5T160-280h160q17 0 28.5 11.5T360-240q0 17-11.5 28.5T320-200H160Zm131.5-171.5Q280-383 280-400v-40H160q-17 0-28.5-11.5T120-480q0-17 11.5-28.5T160-520h120v-40q0-17 11.5-28.5T320-600q17 0 28.5 11.5T360-560v160q0 17-11.5 28.5T320-360q-17 0-28.5-11.5ZM480-440q-17 0-28.5-11.5T440-480q0-17 11.5-28.5T480-520h320q17 0 28.5 11.5T840-480q0 17-11.5 28.5T800-440H480Zm131.5-171.5Q600-623 600-640v-160q0-17 11.5-28.5T640-840q17 0 28.5 11.5T680-800v40h120q17 0 28.5 11.5T840-720q0 17-11.5 28.5T800-680H680v40q0 17-11.5 28.5T640-600q-17 0-28.5-11.5ZM160-680q-17 0-28.5-11.5T120-720q0-17 11.5-28.5T160-760h320q17 0 28.5 11.5T520-720q0 17-11.5 28.5T480-680H160Z"/></svg></button>
+    <h2 id="now-title"></h2><p id="now-detail"></p>
+    <div id="now" hidden>
+      <input type="range" id="now-at" min="0" max="1" step="1" aria-label="Position">
+      <div class="times"><span id="now-pos"></span><span id="now-end"></span></div>
+      <div id="extra" hidden><div id="speeds" role="group" aria-label="Speed"></div>
+      <div id="intro" hidden><p class="small" id="intro-text"></p><div class="line"><button class="btn" data-mark="start">Starts here</button><button class="btn" data-mark="end">Ends here</button><button class="btn" data-mark="forget">Forget</button></div></div></div>
+    </div>
+  </div>
+  <div class="remote">
+    <div class="tools">
+      <button id="off" aria-label="Turn the TV off"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-73 24.5-138.5T172-736q11-14 26.5-13t26.5 11q11 10 14.5 26T229-679q-32 41-50.5 91.5T160-480q0 134 93 227t227 93q134 0 227-93t93-227q0-57-18.5-107.5T731-679q-14-17-10.5-33t14.5-26q11-10 26.5-11t26.5 13q43 52 67.5 117.5T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm-28.5-371.5Q440-463 440-480v-360q0-17 11.5-28.5T480-880q17 0 28.5 11.5T520-840v360q0 17-11.5 28.5T480-440q-17 0-28.5-11.5Z"/></svg></button>
+      <button id="swap"><span id="swap-pad" hidden><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M419-80q-28 0-52.5-12T325-126L124-381q-8-9-7-21.5t9-20.5q20-21 48-25t52 11l74 45v-328q0-17 11.5-28.5T340-760q17 0 29 11.5t12 28.5v400q0 23-20.5 34.5T320-286l-36-22 104 133q6 7 14 11t17 4h221q33 0 56.5-23.5T720-240v-160q0-17-11.5-28.5T680-440H501q-17 0-28.5-11.5T461-480q0-17 11.5-28.5T501-520h179q50 0 85 35t35 85v160q0 66-47 113T640-80H419Zm83-260Zm-23-260q-17 0-28.5-11.5T439-640q0-2 5-20 8-14 12-28.5t4-31.5q0-50-35-85t-85-35q-50 0-85 35t-35 85q0 17 4 31.5t12 28.5q3 5 4 10t1 10q0 17-11 28.5T202-600q-11 0-20.5-6T167-621q-13-22-20-47t-7-52q0-83 58.5-141.5T340-920q83 0 141.5 58.5T540-720q0 27-7 52t-20 47q-5 9-14 15t-20 6Z"/></svg>Touchpad</span><span id="swap-dial"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-654Zm174 174Zm-348 0Zm174 174Zm-28-262-80-80q-6-6-9-13.5t-3-15.5v-163q0-17 11.5-28.5T400-880h160q17 0 28.5 11.5T600-840v163q0 8-3 15.5t-9 13.5l-80 80q-6 6-13 8.5t-15 2.5q-8 0-15-2.5t-13-8.5Zm116 116q-6-6-8.5-13t-2.5-15q0-8 2.5-15t8.5-13l80-80q6-6 13.5-9t15.5-3h163q17 0 28.5 11.5T880-560v160q0 17-11.5 28.5T840-360H677q-8 0-15.5-3t-13.5-9l-80-80ZM80-400v-160q0-17 11.5-28.5T120-600h163q8 0 15.5 3t13.5 9l80 80q6 6 8.5 13t2.5 15q0 8-2.5 15t-8.5 13l-80 80q-6 6-13.5 9t-15.5 3H120q-17 0-28.5-11.5T80-400Zm280 280v-163q0-8 3-15.5t9-13.5l80-80q6-6 13-8.5t15-2.5q8 0 15 2.5t13 8.5l80 80q6 6 9 13.5t3 15.5v163q0 17-11.5 28.5T560-80H400q-17 0-28.5-11.5T360-120Zm120-534 40-40v-106h-80v106l40 40ZM160-440h106l40-40-40-40H160v80Zm280 280h80v-106l-40-40-40 40v106Zm254-280h106v-80H694l-40 40 40 40Z"/></svg>Buttons</span></button>
+      <button id="typing" aria-label="Keyboard" aria-expanded="false" aria-controls="typer"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M160-200q-33 0-56.5-23.5T80-280v-400q0-33 23.5-56.5T160-760h640q33 0 56.5 23.5T880-680v400q0 33-23.5 56.5T800-200H160Zm0-80h640v-400H160v400Zm200-40h240q17 0 28.5-11.5T640-360q0-17-11.5-28.5T600-400H360q-17 0-28.5 11.5T320-360q0 17 11.5 28.5T360-320Zm-200 40v-400 400Zm108.5-291.5Q280-583 280-600t-11.5-28.5Q257-640 240-640t-28.5 11.5Q200-617 200-600t11.5 28.5Q223-560 240-560t28.5-11.5Zm120 0Q400-583 400-600t-11.5-28.5Q377-640 360-640t-28.5 11.5Q320-617 320-600t11.5 28.5Q343-560 360-560t28.5-11.5Zm120 0Q520-583 520-600t-11.5-28.5Q497-640 480-640t-28.5 11.5Q440-617 440-600t11.5 28.5Q463-560 480-560t28.5-11.5Zm120 0Q640-583 640-600t-11.5-28.5Q617-640 600-640t-28.5 11.5Q560-617 560-600t11.5 28.5Q583-560 600-560t28.5-11.5Zm120 0Q760-583 760-600t-11.5-28.5Q737-640 720-640t-28.5 11.5Q680-617 680-600t11.5 28.5Q703-560 720-560t28.5-11.5Zm-480 120Q280-463 280-480t-11.5-28.5Q257-520 240-520t-28.5 11.5Q200-497 200-480t11.5 28.5Q223-440 240-440t28.5-11.5Zm120 0Q400-463 400-480t-11.5-28.5Q377-520 360-520t-28.5 11.5Q320-497 320-480t11.5 28.5Q343-440 360-440t28.5-11.5Zm120 0Q520-463 520-480t-11.5-28.5Q497-520 480-520t-28.5 11.5Q440-497 440-480t11.5 28.5Q463-440 480-440t28.5-11.5Zm120 0Q640-463 640-480t-11.5-28.5Q617-520 600-520t-28.5 11.5Q560-497 560-480t11.5 28.5Q583-440 600-440t28.5-11.5Zm120 0Q760-463 760-480t-11.5-28.5Q737-520 720-520t-28.5 11.5Q680-497 680-480t11.5 28.5Q703-440 720-440t28.5-11.5Z"/></svg></button>
+    </div>
+    <form class="line" id="typer" hidden><input class="box" type="text" id="type-text" placeholder="Type or search on the TV" aria-label="Type or search on the TV" enterkeyhint="send"><button class="btn main" aria-label="Send"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M176-183q-20 8-38-3.5T120-220v-180l320-80-320-80v-180q0-22 18-33.5t38-3.5l616 260q25 11 25 37t-25 37L176-183Z"/></svg></button></form>
+    <div class="pad" id="pad" tabindex="0" role="application" aria-label="Touchpad. Swipe or use the arrow keys to move, tap for OK, hold for more."><canvas id="dots"></canvas><p class="small" id="pad-hint">Swipe to move, tap for OK, hold for more</p></div>
+    <div class="dial" id="dial" hidden>
+      <button data-press="up" aria-label="Up"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-528 324-372q-11 11-28 11t-28-11q-11-11-11-28t11-28l184-184q12-12 28-12t28 12l184 184q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-528Z"/></svg></button>
+      <button data-press="right" aria-label="Right"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M504-480 348-636q-11-11-11-28t11-28q11-11 28-11t28 11l184 184q6 6 8.5 13t2.5 15q0 8-2.5 15t-8.5 13L404-268q-11 11-28 11t-28-11q-11-11-11-28t11-28l156-156Z"/></svg></button>
+      <button data-press="left" aria-label="Left"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="m432-480 156 156q11 11 11 28t-11 28q-11 11-28 11t-28-11L348-452q-6-6-8.5-13t-2.5-15q0-8 2.5-15t8.5-13l184-184q11-11 28-11t28 11q11 11 11 28t-11 28L432-480Z"/></svg></button>
+      <button data-press="down" aria-label="Down"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-361q-8 0-15-2.5t-13-8.5L268-556q-11-11-11-28t11-28q11-11 28-11t28 11l156 156 156-156q11-11 28-11t28 11q11 11 11 28t-11 28L508-372q-6 6-13 8.5t-15 2.5Z"/></svg></button>
+      <button data-press="ok" class="ok"><span>OK</span></button>
+    </div>
+    <div class="keys">
+      <button data-press="back" aria-label="Back"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="m313-440 196 196q12 12 11.5 28T508-188q-12 11-28 11.5T452-188L188-452q-6-6-8.5-13t-2.5-15q0-8 2.5-15t8.5-13l264-264q11-11 27.5-11t28.5 11q12 12 12 28.5T508-715L313-520h447q17 0 28.5 11.5T800-480q0 17-11.5 28.5T760-440H313Z"/></svg></button>
+      <button data-press="home" aria-label="Teleplex home"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M240-200h120v-200q0-17 11.5-28.5T400-440h160q17 0 28.5 11.5T600-400v200h120v-360L480-740 240-560v360Zm-80 0v-360q0-19 8.5-36t23.5-28l240-180q21-16 48-16t48 16l240 180q15 11 23.5 28t8.5 36v360q0 33-23.5 56.5T720-120H560q-17 0-28.5-11.5T520-160v-200h-80v200q0 17-11.5 28.5T400-120H240q-33 0-56.5-23.5T160-200Zm320-270Z"/></svg></button>
+      <button data-press="mute" aria-label="Mute"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="m720-424-76 76q-11 11-28 11t-28-11q-11-11-11-28t11-28l76-76-76-76q-11-11-11-28t11-28q11-11 28-11t28 11l76 76 76-76q11-11 28-11t28 11q11 11 11 28t-11 28l-76 76 76 76q11 11 11 28t-11 28q-11 11-28 11t-28-11l-76-76Zm-440 64H160q-17 0-28.5-11.5T120-400v-160q0-17 11.5-28.5T160-600h120l132-132q19-19 43.5-8.5T480-703v446q0 27-24.5 37.5T412-228L280-360Zm120-246-86 86H200v80h114l86 86v-252ZM300-480Z"/></svg></button>
+      <button data-press="rewind" aria-label="Back 10 seconds"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M360-500h-30q-13 0-21.5-8.5T300-530q0-13 8.5-21.5T330-560h60q13 0 21.5 8.5T420-530v180q0 13-8.5 21.5T390-320q-13 0-21.5-8.5T360-350v-150Zm140 180q-17 0-28.5-11.5T460-360v-160q0-17 11.5-28.5T500-560h80q17 0 28.5 11.5T620-520v160q0 17-11.5 28.5T580-320h-80Zm20-60h40v-120h-40v120ZM339.5-108.5q-65.5-28.5-114-77t-77-114Q120-365 120-440q0-17 11.5-28.5T160-480q17 0 28.5 11.5T200-440q0 117 81.5 198.5T480-160q117 0 198.5-81.5T760-440q0-117-81.5-198.5T480-720h-6l34 34q12 12 11.5 28T508-630q-12 12-28.5 12.5T451-629L348-732q-12-12-12-28t12-28l103-103q12-12 28.5-11.5T508-890q11 12 11.5 28T508-834l-34 34h6q75 0 140.5 28.5t114 77q48.5 48.5 77 114T840-440q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-80q-75 0-140.5-28.5Z"/></svg></button>
+      <button data-press="playpause" aria-label="Play or pause" class="play"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M200-312v-336l240 168-240 168Zm320-8v-320h80v320h-80Zm160 0v-320h80v320h-80Z"/></svg></button>
+      <button data-press="forward" aria-label="Forward 10 seconds"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M339.5-108.5q-65.5-28.5-114-77t-77-114Q120-365 120-440t28.5-140.5q28.5-65.5 77-114t114-77Q405-800 480-800h6l-34-34q-12-12-11.5-28t11.5-28q12-12 28.5-12.5T509-891l103 103q12 12 12 28t-12 28L509-629q-12 12-28.5 11.5T452-630q-11-12-11.5-28t11.5-28l34-34h-6q-117 0-198.5 81.5T200-440q0 117 81.5 198.5T480-160q117 0 198.5-81.5T760-440q0-17 11.5-28.5T800-480q17 0 28.5 11.5T840-440q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-80q-75 0-140.5-28.5ZM360-500h-30q-13 0-21.5-8.5T300-530q0-13 8.5-21.5T330-560h60q13 0 21.5 8.5T420-530v180q0 13-8.5 21.5T390-320q-13 0-21.5-8.5T360-350v-150Zm140 180q-17 0-28.5-11.5T460-360v-160q0-17 11.5-28.5T500-560h80q17 0 28.5 11.5T620-520v160q0 17-11.5 28.5T580-320h-80Zm20-60h40v-120h-40v120Z"/></svg></button>
+    </div>
+    <div class="rocker"><button data-press="quieter" aria-label="Volume down"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M240-440q-17 0-28.5-11.5T200-480q0-17 11.5-28.5T240-520h480q17 0 28.5 11.5T760-480q0 17-11.5 28.5T720-440H240Z"/></svg></button><span>Volume</span><button data-press="louder" aria-label="Volume up"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M440-440H240q-17 0-28.5-11.5T200-480q0-17 11.5-28.5T240-520h200v-200q0-17 11.5-28.5T480-760q17 0 28.5 11.5T520-720v200h200q17 0 28.5 11.5T760-480q0 17-11.5 28.5T720-440H520v200q0 17-11.5 28.5T480-200q-17 0-28.5-11.5T440-240v-200Z"/></svg></button></div>
+  </div>
+  <div class="shelf" id="quick-shelf" hidden><h2>Play something</h2><div id="quick"></div></div>
+</section>
+
+<section id="page-library" hidden>
+  <div class="top">
+    <div><h1>Library</h1><p id="status" class="small" role="status"></p></div>
+    <div class="line"><div class="find"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M380-320q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l224 224q11 11 11 28t-11 28q-11 11-28 11t-28-11L532-372q-30 24-69 38t-83 14Zm0-80q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z"/></svg><input class="box" type="search" id="title-search" placeholder="Search titles" aria-label="Search titles"></div><button class="close" id="scan" aria-label="Look for new titles" title="Look for new titles"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-70q0-17 11.5-28.5T760-800q17 0 28.5 11.5T800-760v200q0 17-11.5 28.5T760-520H560q-17 0-28.5-11.5T520-560q0-17 11.5-28.5T560-600h128q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q68 0 124.5-34.5T692-367q8-14 22.5-19.5t29.5-.5q16 5 23 21t-1 30q-41 80-117 128t-169 48Z"/></svg></button></div>
+    <div class="bar"><div id="kinds" role="group" aria-label="Show"></div>
+      <div class="pick"><button id="sorts" aria-haspopup="listbox" aria-expanded="false" aria-controls="sort-list" aria-label="Sort by: Latest"><span>Latest</span><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-361q-8 0-15-2.5t-13-8.5L268-556q-11-11-11-28t11-28q11-11 28-11t28 11l156 156 156-156q11-11 28-11t28 11q11 11 11 28t-11 28L508-372q-6 6-13 8.5t-15 2.5Z"/></svg></button><ul id="sort-list" role="listbox" aria-label="Sort by" hidden></ul></div></div>
+  </div>
+  <div id="titles"></div>
+</section>
+
+<section id="page-setup" hidden>
+  <div class="group"><h1>Setup</h1><p class="small" id="profile" hidden></p></div>
+  <div class="group" id="faces" hidden>
+    <h2>Profile photos</h2>
+    <div class="list" id="people"></div>
+    <input type="file" id="face-file" accept="image/*" hidden>
+  </div>
+  <div class="group">
+    <h2>What this TV shows</h2>
+    <div class="cards">
+      <label class="choice"><input type="radio" name="mode" value="streaming"><b>Plex mode</b><span class="small">Movies and series from your Telegram as a streaming home. Chats stay hidden.</span></label>
+      <label class="choice"><input type="radio" name="mode" value="all"><b>Tele mode</b><span class="small">Your chats, photos, videos and files.</span></label>
+    </div>
+  </div>
+  <div id="streaming">
+    <div class="group">
+      <h2>Where to look</h2>
+      <div class="cards">
+        <label class="choice"><input type="radio" name="where" value="all"><b>My whole account</b><span class="small">Every chat, group and channel.</span></label>
+        <label class="choice"><input type="radio" name="where" value="some"><b>Only chats I choose</b><span class="small" id="chosen">Pick the ones with movies and series.</span></label>
+      </div>
+      <div id="picker" hidden>
+        <div class="line"><div class="find"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M380-320q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l224 224q11 11 11 28t-11 28q-11 11-28 11t-28-11L532-372q-30 24-69 38t-83 14Zm0-80q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z"/></svg><input class="box" type="search" id="chat-search" placeholder="Search chats" aria-label="Search chats"></div><button class="btn main" id="save-chats">Use these chats</button></div>
+        <div id="chats" class="list"></div>
+      </div>
+    </div>
+    <div class="group">
+      <h2 id="daily-title">Today's shows</h2>
+      <p class="small" style="margin-bottom:12px">Series watched every day. They're the big cards at the top of Home, in this order, and one press plays the newest episode.</p>
+      <div id="daily" class="list"></div>
+      <button class="btn" id="daily-add" aria-expanded="false">Choose shows</button>
+      <div id="daily-picker" class="list" hidden></div>
+      <div class="list" style="margin-top:14px">
+        <label class="row"><div><b>Download new episodes</b><span class="small">Off plays them straight from Telegram. On keeps the next show's newest episode on the TV</span></div><input type="checkbox" data-setting="dailyDownload"></label>
+        <div class="row" id="daily-lead-row" style="cursor:default"><div><b>Get the next show</b><span class="small">Before the one playing ends</span><div class="seg" id="leads" role="group" aria-label="Get the next show"></div></div></div>
+        <label class="row" id="daily-delete-row"><div><b>Delete after watching</b><span class="small">Only episodes this list downloaded. Unwatched ones go when a newer episode arrives</span></div><input type="checkbox" data-setting="dailyDelete"></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Tabs in the sidebar</h2>
+      <p class="small" style="margin-bottom:12px">Home, Search and Settings are always there.</p>
+      <div class="list">
+        <label class="row"><div><b>Series</b></div><input type="checkbox" data-setting="tabSeries"></label>
+        <label class="row"><div><b>Movies</b><span class="small">Also other long videos</span></div><input type="checkbox" data-setting="tabMovies"></label>
+        <label class="row"><div><b>Folders</b><span class="small">Your Telegram folders</span></div><input type="checkbox" data-setting="tabFolders"></label>
+        <label class="row"><div><b>Downloads</b></div><input type="checkbox" data-setting="tabDownloads"></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Titles and covers</h2>
+      <div class="list">
+        <label class="row"><div><b>Horizontal posters</b><span class="small">In the Series and Movies tabs. Off shows them vertical</span></div><input type="checkbox" data-setting="widePosters"></label>
+        <label class="row"><div><b>Ignore files older than 15 days</b><span class="small">Downloads and half-watched titles stay</span></div><input type="checkbox" data-setting="recentOnly"></label>
+        <label class="row"><div><b>Only show titles I pick</b><span class="small">Everything shows until you pick the first one</span></div><input type="checkbox" data-setting="onlyPicked"></label>
+        <div class="row" id="show-all-row" style="cursor:default"><div><b>Show every title</b><span class="small">Brings back hidden and unpicked ones</span></div><button class="btn" id="show-all">Show all</button></div>
+        <label class="row"><div><b>Play the next episode</b><span class="small">Starts by itself when an episode ends</span></div><input type="checkbox" data-setting="autoNext"></label>
+        <label class="row"><div><b>Sharp card pictures</b><span class="small">Taken from the videos, a few MB for each new one. Off uses Telegram's small ones</span></div><input type="checkbox" data-setting="sharpStills"></label>
+        <label class="row"><div><b>Even out the volume</b><span class="small">Quiet videos get louder and sudden loud parts softer</span></div><input type="checkbox" data-setting="evenSound"></label>
+        <label class="row"><div><b>Episodes on the TV's home screen</b><span class="small">Today's shows, in your order. On Google TV the row is called Teleplex, near the bottom</span></div><input type="checkbox" data-setting="homeRow"></label>
+        <label class="row"><div><b>Fit whole covers</b><span class="small">Off fills the poster and crops the edges</span></div><input type="checkbox" data-setting="fitCovers"></label>
+        <label class="row"><div><b>Sharper covers</b><span class="small">Bigger files, for covers you add from now on</span></div><input type="checkbox" data-setting="sharpCovers"></label>
+      </div>
+    </div>
+  </div>
+  <div class="group">
+    <h2>Updates</h2>
+    <div class="list">
+      <div class="row" style="cursor:default"><div><b id="update-title"></b><span class="small" id="update-detail" role="status" style="white-space:pre-line"></span></div><button class="btn" id="update">Check</button></div>
+      <label class="row"><div><b>Update by itself</b><span class="small">Downloads when nothing is playing, and installs after you leave the app when Android allows it. When off, it only tells you</span></div><input type="checkbox" data-setting="autoUpdate"></label>
+    </div>
+  </div>
+  <div class="group">
+    <h2>Backup</h2>
+    <div class="list">
+      <div class="row" style="cursor:default"><div><b>Save a backup</b><span class="small">Settings, profiles, watch history, covers, downloads and your Telegram sign-in, locked with a password</span></div><button class="btn" id="backup">Save</button></div>
+      <div class="row" style="cursor:default"><div><b>Restore a backup</b><span class="small">Replaces what's on this TV</span></div><button class="btn restore">Choose file</button></div>
+    </div>
+    <input type="file" id="restore-file" hidden>
+  </div>
+  <div class="line" style="flex-wrap:wrap"><button class="btn main" id="done">Finish setup</button><button class="btn" id="forget">Disconnect this device</button></div>
+</section>
+</main>
+</div>
+
+<dialog id="editor" aria-labelledby="edit-heading">
+  <div class="sheet">
+    <div class="head" id="edit-head"><div class="poster" id="edit-poster"></div><div><h2 id="edit-heading"></h2><p class="small" id="edit-detail"></p></div><button class="close" id="close-editor" aria-label="Close"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z"/></svg></button></div>
+    <div class="acts"><button class="btn main" id="play"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M320-273v-414q0-17 12-28.5t28-11.5q5 0 10.5 1.5T381-721l326 207q9 6 13.5 15t4.5 19q0 10-4.5 19T707-446L381-239q-5 3-10.5 4.5T360-233q-16 0-28-11.5T320-273Z"/></svg>Play on TV</button><button class="btn" id="download"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-337q-8 0-15-2.5t-13-8.5L308-492q-12-12-11.5-28t11.5-28q12-12 28.5-12.5T365-549l75 75v-286q0-17 11.5-28.5T480-800q17 0 28.5 11.5T520-760v286l75-75q12-12 28.5-11.5T652-548q11 12 11.5 28T652-492L508-348q-6 6-13 8.5t-15 2.5ZM240-160q-33 0-56.5-23.5T160-240v-80q0-17 11.5-28.5T200-360q17 0 28.5 11.5T240-320v80h480v-80q0-17 11.5-28.5T760-360q17 0 28.5 11.5T800-320v80q0 33-23.5 56.5T720-160H240Z"/></svg>Download</button></div>
+    <label class="row"><div><b>Show on the TV</b></div><input type="checkbox" id="edit-show"></label>
+    <label class="row" id="edit-daily-row"><div><b>In Today's shows</b></div><input type="checkbox" id="edit-daily"></label>
+    <div class="field"><label for="edit-name"><b>Name</b></label>
+      <div class="line"><input class="box" type="text" id="edit-name"><button class="btn" id="save-name">Save</button></div>
+      <span class="small">Add a year in brackets if you like. Two titles with the same name become one.</span></div>
+    <div class="field"><label for="edit-url"><b>Cover</b></label>
+      <div class="line"><input class="box" type="url" id="edit-url" placeholder="Paste an image link"><button class="btn" id="save-url">Add</button></div>
+      <div class="line"><button class="btn" id="pick-file"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M240-160q-33 0-56.5-23.5T160-240v-80q0-17 11.5-28.5T200-360q17 0 28.5 11.5T240-320v80h480v-80q0-17 11.5-28.5T760-360q17 0 28.5 11.5T800-320v80q0 33-23.5 56.5T720-160H240Zm200-486-75 75q-12 12-28.5 11.5T308-572q-11-12-11.5-28t11.5-28l144-144q6-6 13-8.5t15-2.5q8 0 15 2.5t13 8.5l144 144q12 12 11.5 28T652-572q-12 12-28.5 12.5T595-571l-75-75v286q0 17-11.5 28.5T480-320q-17 0-28.5-11.5T440-360v-286Z"/></svg>Upload an image</button><button class="btn" id="remove-cover">Remove</button></div></div>
+    <div class="field"><label for="logo-url"><b>Logo</b></label>
+      <div class="line"><input class="box" type="url" id="logo-url" placeholder="Paste a link to a see-through PNG"><button class="btn" id="save-logo">Add</button></div>
+      <div class="line"><button class="btn" id="pick-logo"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M240-160q-33 0-56.5-23.5T160-240v-80q0-17 11.5-28.5T200-360q17 0 28.5 11.5T240-320v80h480v-80q0-17 11.5-28.5T760-360q17 0 28.5 11.5T800-320v80q0 33-23.5 56.5T720-160H240Zm200-486-75 75q-12 12-28.5 11.5T308-572q-11-12-11.5-28t11.5-28l144-144q6-6 13-8.5t15-2.5q8 0 15 2.5t13 8.5l144 144q12 12 11.5 28T652-572q-12 12-28.5 12.5T595-571l-75-75v286q0 17-11.5 28.5T480-320q-17 0-28.5-11.5T440-360v-286Z"/></svg>Upload a logo</button><button class="btn" id="remove-logo">Remove</button></div>
+      <span class="small">Shown in place of the name on the TV.</span></div>
+    <input type="file" id="file" accept="image/*" hidden>
+    <p class="error" id="edit-error" role="alert"></p>
+  </div>
+</dialog>
+<dialog id="pin" aria-labelledby="pin-heading"><form id="pin-form" style="padding:24px;display:grid;gap:14px"><h2 id="pin-heading">Plex mode PIN</h2><p class="small" id="pin-why" role="status"></p><input id="pin-digits" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="PIN"><button class="btn main">Continue</button></form></dialog>
+<div id="toast" role="status" hidden></div>
+<template id="tab-icons"><i id="i-up"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-528 324-372q-11 11-28 11t-28-11q-11-11-11-28t11-28l184-184q12-12 28-12t28 12l184 184q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-528Z"/></svg></i><i id="i-down"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-361q-8 0-15-2.5t-13-8.5L268-556q-11-11-11-28t11-28q11-11 28-11t28 11l156 156 156-156q11-11 28-11t28 11q11 11 11 28t-11 28L508-372q-6 6-13 8.5t-15 2.5Z"/></svg></i><i id="i-close"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z"/></svg></i><i id="i-remote"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M360-40q-17 0-28.5-11.5T320-80v-480q0-17 11.5-28.5T360-600h240q17 0 28.5 11.5T640-560v480q0 17-11.5 28.5T600-40H360Zm120-350q21 0 35.5-14.5T530-440q0-21-14.5-35.5T480-490q-21 0-35.5 14.5T430-440q0 21 14.5 35.5T480-390Zm0-330q-30 0-58 8t-53 25q-14 9-31 8.5T310-690q-12-12-11.5-28t13.5-26q36-27 79-41.5t89-14.5q46 0 89 14.5t79 41.5q13 10 13.5 26T650-690q-11 11-27 12t-30-8q-25-17-54-25.5t-59-8.5Zm0-160q-62 0-119 19.5T257-803q-14 11-31 11.5T197-803q-12-12-12-29t14-28q60-48 131.5-74T480-960q78 0 150 25.5T760-859q13 11 13.5 28T762-802q-11 11-27.5 11.5T705-801q-48-39-105-59t-120-20Z"/></svg></i><i id="i-library"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M701-535q14-9 14-25t-14-25L506-710q-15-10-30.5-1.5T460-685v250q0 18 15.5 26.5T506-410l195-125ZM320-240q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320ZM160-80q-33 0-56.5-23.5T80-160v-520q0-17 11.5-28.5T120-720q17 0 28.5 11.5T160-680v520h520q17 0 28.5 11.5T720-120q0 17-11.5 28.5T680-80H160Z"/></svg></i><i id="i-setup"><svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-120q-17 0-28.5-11.5T440-160v-160q0-17 11.5-28.5T480-360q17 0 28.5 11.5T520-320v40h280q17 0 28.5 11.5T840-240q0 17-11.5 28.5T800-200H520v40q0 17-11.5 28.5T480-120Zm-320-80q-17 0-28.5-11.5T120-240q0-17 11.5-28.5T160-280h160q17 0 28.5 11.5T360-240q0 17-11.5 28.5T320-200H160Zm160-160q-17 0-28.5-11.5T280-400v-40H160q-17 0-28.5-11.5T120-480q0-17 11.5-28.5T160-520h120v-40q0-17 11.5-28.5T320-600q17 0 28.5 11.5T360-560v160q0 17-11.5 28.5T320-360Zm160-80q-17 0-28.5-11.5T440-480q0-17 11.5-28.5T480-520h320q17 0 28.5 11.5T840-480q0 17-11.5 28.5T800-440H480Zm160-160q-17 0-28.5-11.5T600-640v-160q0-17 11.5-28.5T640-840q17 0 28.5 11.5T680-800v40h120q17 0 28.5 11.5T840-720q0 17-11.5 28.5T800-680H680v40q0 17-11.5 28.5T640-600Zm-480-80q-17 0-28.5-11.5T120-720q0-17 11.5-28.5T160-760h320q17 0 28.5 11.5T520-720q0 17-11.5 28.5T480-680H160Z"/></svg></i></template>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
+let code = location.hash.slice(1).toUpperCase(), token = localStorage.token || '', page = '', state = {}, titles = [], chats = null, folders = [], chosen = new Set(), open = null;
+let kind = 'all', sort = 'latest';
+const covers = new Map();
+history.replaceState(null, '', location.pathname);
+
+async function api(path, body, raw) {
+  let answer;
+  try {
+    answer = await fetch('/api/' + path, {
+      method: body === undefined ? 'GET' : 'POST', headers: { 'X-Token': token, 'X-Code': code, 'X-Pin': pin },
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+    });
+  } catch { throw new Error("Can't reach the TV. Open Teleplex on the TV, and use the same Wi-Fi."); }
+  if (path.startsWith('cover?name')) { if (answer.ok) return answer.blob(); throw new Error('No cover'); }
+  const data = await answer.json();
+  if (answer.ok) return data;
+  if (data.pin) { pin = ''; pin = await askPin(data.why); return api(path, body, raw); }
+  if (answer.status === 401 && path !== 'pair') { token = ''; delete localStorage.token; login(data.error); }
+  throw new Error(data.error);
+}
+let face = '';
+function drawPeople() {
+  $('faces').hidden = !state.streaming || !state.people;
+  $('people').replaceChildren(...(state.people || []).map(p => {
+    const mark = el('span', { className: 'face', textContent: [...p.name][0] || '' });
+    if (p.photo) cover(p.photo).then(url => mark.replaceChildren(el('img', { src: url, alt: '' })), () => {});
+    const pick = el('button', { className: 'btn', textContent: p.photo ? 'Change' : 'Add photo', onclick: () => { face = p.id; $('face-file').click(); } });
+    const row = el('div', { className: 'row person' }, mark, el('div', {}, el('b', { textContent: p.name })), pick);
+    if (p.photo) row.append(el('button', { className: 'btn drop', ariaLabel: 'Remove photo of ' + p.name, innerHTML: $('close-editor').innerHTML, onclick: act(async () => { show(await api('photo?remove=1&id=' + encodeURIComponent(p.id), {})); toast('Photo removed'); }) }));
+    return row;
+  }));
+}
+/** Cut square here, where the browser turns phone photos the right way up. */
+async function square(file) {
+  let image;
+  try { image = await createImageBitmap(file); } catch { throw new Error("That isn't an image this browser can read."); }
+  const side = Math.min(image.width, image.height), canvas = el('canvas', { width: 400, height: 400 });
+  canvas.getContext('2d').drawImage(image, (image.width - side) / 2, (image.height - side) * 0.3, side, side, 0, 0, 400, 400);
+  return new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9));
+}
+$('face-file').onchange = () => {
+  const file = $('face-file').files[0]; $('face-file').value = '';
+  if (file) act(async () => { show(await api('photo?id=' + encodeURIComponent(face), await square(file), true)); toast('Photo saved on the TV'); })();
+};
+/** Asks for the TV's Plex mode PIN; closing the box gives up on what needed it. */
+let pin = '';
+function askPin(why) {
+  return new Promise((done, stop) => {
+    const box = $('pin'), field = $('pin-digits'); field.value = ''; $('pin-why').textContent = why || 'It keeps the chats on this TV private.';
+    let given = false;
+    $('pin-form').onsubmit = event => { event.preventDefault(); if (/^\d{4}$/.test(field.value)) { given = true; box.close(); done(field.value); } };
+    box.onclose = () => { if (!given) stop(new Error('Nothing changed')); };
+    box.showModal(); field.focus();
+  });
+}
+function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(() => $('toast').hidden = true, 3500); }
+const act = work => async event => { event?.preventDefault?.(); try { await work(event); } catch (e) { toast(e.message); } };
+
+function login(message = '') { $('app').hidden = true; $('login').hidden = false; $('login-error').textContent = message; $('code').focus(); }
+$('login').onsubmit = event => { event.preventDefault(); code = $('code').value.trim().toUpperCase(); start(); };
+
+async function start() {
+  const fresh = !!code;
+  try {
+    if (code) { token = (await api('pair', {})).token; localStorage.token = token; code = ''; }
+    if (!token) return login();
+    show(await api('state'));
+  } catch (e) { code = ''; return login(e.message); }
+  home = fresh ? 'setup' : 'remote';
+  route();
+  $('login').hidden = true; $('app').hidden = false;
+  if (state.sources) chosen = new Set(state.sources);
+  await loadTitles();
+}
+let home = 'remote';
+// Until the TV is signed in, there's only one thing to do.
+function route() {
+  const at = state.account, was = page;
+  const only = at === 'keys' || at === 'rejected' ? 'keys' : at === 'ready' ? '' : 'signin';
+  $('side').hidden = !!only;
+  if (only) {
+    page = only;
+    for (const name of ['keys', 'signin', ...Object.keys(pages)]) $('page-' + name).hidden = name !== only;
+    if (at === 'rejected' && was !== 'keys') $('keys-error').textContent = "Telegram didn't accept those keys. Check both and send them again.";
+    $('signin-title').textContent = at === 'starting' ? 'Connecting to Telegram' : 'Now sign in on the TV';
+    $('signin-text').textContent = at === 'starting' ? 'This takes a few seconds.'
+      : 'The TV shows a QR code. In Telegram on your phone, open Settings, Devices, Link Desktop Device, and scan it. This page continues by itself.';
+  } else if (!page || page === 'keys' || page === 'signin') {
+    go(page ? 'setup' : home);
+    loadTitles().catch(() => {});
+  }
+}
+$('keys').onsubmit = async event => {
+  event.preventDefault(); $('keys-error').textContent = '';
+  try { show(await api('keys', { id: $('api-id').value, hash: $('api-hash').value })); route(); }
+  catch (e) { $('keys-error').textContent = e.message; }
+};
+const pages = { remote: 'Remote', library: 'Library', setup: 'Setup' };
+function go(to) {
+  page = to;
+  for (const name of ['keys', 'signin', ...Object.keys(pages)]) $('page-' + name).hidden = name !== to;
+  $('pages').replaceChildren(...Object.entries(pages).map(([name, label]) => {
+    const icon = el('span', {}, $('tab-icons').content.getElementById('i-' + name).firstElementChild.cloneNode(true));
+    const button = el('button', { onclick: () => go(name) }, icon, label);
+    if (name === to) button.setAttribute('aria-current', 'page');
+    return button;
+  }));
+  scrollTo(0, 0);
+  if (to === 'remote') playing();
+}
+/* Presses go one after another, so quick swipes arrive in order. The same button in a row travels together. */
+const buzz = pattern => navigator.vibrate?.(pattern);
+const waiting = []; let sending = false;
+async function press(button, hold = false) {
+  const last = waiting.at(-1);
+  if (last && last.button === button && !hold && !last.hold) last.times = Math.min(last.times + 1, 8);
+  else waiting.push({ button, times: 1, hold });
+  if (sending) return;
+  sending = true;
+  try { while (waiting.length) await api('press', waiting.shift()); playing(); }
+  catch (e) { waiting.length = 0; buzz([25, 60, 25]); toast(e.message); }
+  finally { sending = false; }
+}
+const HOLD = 480, HELD = new Set(['up', 'down', 'left', 'right', 'louder', 'quieter']);
+document.querySelectorAll('[data-press]').forEach(b => {
+  const name = b.dataset.press;
+  let timer;
+  const stop = () => clearTimeout(timer);
+  if (HELD.has(name) || name === 'ok') {
+    let down = false;
+    b.onpointerdown = event => {
+      if (event.button) return;
+      stop(); down = true;
+      if (name === 'ok') { timer = setTimeout(() => { down = false; buzz(35); press('ok', true); }, HOLD); return; }
+      buzz(12); press(name);
+      const again = () => { buzz(6); press(name); timer = setTimeout(again, 140); };
+      timer = setTimeout(again, HOLD);
+    };
+    b.onpointerup = () => { stop(); if (name === 'ok' && down) { buzz(18); press('ok'); } down = false; };
+    b.onpointerleave = b.onpointercancel = () => { stop(); down = false; };
+    // From a keyboard or a screen reader there's only a click.
+    b.onclick = event => { if (!event.detail) press(name); };
+  } else b.onclick = () => { buzz(15); press(name); };
+});
+
+/* The touchpad: swipes move, resting at the end of one keeps moving, a tap is OK and holding still is a long OK. */
+{
+  const pad = $('pad'), canvas = $('dots'), pen = canvas.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const STEP = 46, GAP = 26;
+  let finger = null, glow = 0, x = 0, y = 0, rings = [], frame = 0, wide = 0, tall = 0;
+  function paint(now) {
+    frame = 0;
+    const aim = finger ? 1 : 0;
+    glow = calm.matches ? aim : glow + (aim - glow) * .2;
+    if (Math.abs(aim - glow) < .02) glow = aim;
+    rings = calm.matches ? [] : rings.filter(ring => now - ring.at < 450);
+    pen.clearRect(0, 0, wide, tall);
+    const across = Math.floor((wide - 40) / GAP), down = Math.floor((tall - 40) / GAP);
+    const left = (wide - across * GAP) / 2, top = (tall - down * GAP) / 2;
+    for (let i = 0; i <= across; i++) for (let j = 0; j <= down; j++) {
+      const px = left + i * GAP, py = top + j * GAP;
+      let lit = glow * Math.max(0, 1 - Math.hypot(px - x, py - y) / 95);
+      for (const ring of rings) {
+        const age = (now - ring.at) / 450;
+        lit = Math.max(lit, (1 - age) * Math.max(0, 1 - Math.abs(Math.hypot(px - ring.x, py - ring.y) - age * 150) / 30));
+      }
+      pen.fillStyle = lit > .02 ? `rgb(${87 + 168 * lit} ${77 + 48 * lit} ${80 + 66 * lit})` : '#574d50';
+      pen.beginPath(); pen.arc(px, py, 1.7 + 3.6 * lit, 0, 7); pen.fill();
+    }
+    if (finger || glow || rings.length) draw();
+  }
+  const draw = () => { frame ||= requestAnimationFrame(paint); };
+  new ResizeObserver(() => {
+    wide = pad.clientWidth; tall = pad.clientHeight;
+    if (!wide) return;
+    const sharp = devicePixelRatio || 1;
+    canvas.width = wide * sharp; canvas.height = tall * sharp; pen.setTransform(sharp, 0, 0, sharp, 0, 0);
+    draw();
+  }).observe(pad);
+  const place = event => { const box = pad.getBoundingClientRect(); x = event.clientX - box.left; y = event.clientY - box.top; };
+  const used = () => { const n = Number(localStorage.pad || 0) + 1; if (n <= 6) localStorage.pad = n; $('pad-hint').hidden = n > 5; };
+  $('pad-hint').hidden = Number(localStorage.pad || 0) > 5;
+  const toward = (dx, dy) => Math.abs(dx) > Math.abs(dy) ? dx > 0 ? 'right' : 'left' : dy > 0 ? 'down' : 'up';
+  function step(way) {
+    clearTimeout(finger.timer);
+    finger.moved = true; buzz(10); press(way);
+    const again = () => { buzz(6); press(way); finger.timer = setTimeout(again, 150); };
+    finger.timer = setTimeout(again, 450);
+  }
+  pad.onpointerdown = event => {
+    if (finger || event.button) return;
+    pad.setPointerCapture(event.pointerId); place(event);
+    finger = { id: event.pointerId, x, y, moved: false, timer: setTimeout(() => {
+      finger.moved = true; rings.push({ x, y, at: performance.now() }); buzz(35); press('ok', true);
+    }, HOLD) };
+    draw();
+  };
+  pad.onpointermove = event => {
+    if (event.pointerId !== finger?.id) return;
+    place(event); draw();
+    const dx = x - finger.x, dy = y - finger.y, far = Math.max(Math.abs(dx), Math.abs(dy));
+    if (!finger.moved && far > 14) clearTimeout(finger.timer);
+    if (far >= STEP) { step(toward(dx, dy)); finger.x = x; finger.y = y; }
+  };
+  const lift = event => {
+    if (event.pointerId !== finger?.id) return;
+    clearTimeout(finger.timer);
+    const { moved, x: fromX, y: fromY } = finger;
+    finger = null; draw();
+    if (event.type === 'pointercancel') return;
+    used();
+    if (moved) return;
+    const dx = x - fromX, dy = y - fromY;
+    // A short flick counts too.
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > 14) { buzz(10); press(toward(dx, dy)); }
+    else { rings.push({ x, y, at: performance.now() }); buzz(18); press('ok'); }
+  };
+  pad.onpointerup = pad.onpointercancel = lift;
+  pad.oncontextmenu = event => event.preventDefault();
+
+  const swap = dial => {
+    pad.hidden = dial; $('dial').hidden = !dial; $('swap-pad').hidden = !dial; $('swap-dial').hidden = dial;
+    localStorage.dial = dial ? 1 : '';
+  };
+  swap(!!localStorage.dial);
+  $('swap').onclick = () => { buzz(12); swap(!pad.hidden); };
+}
+
+/* On a laptop the keyboard works as well. */
+const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', Escape: 'back', Backspace: 'back', ' ': 'playpause', '+': 'louder', '=': 'louder', '-': 'quieter', m: 'mute' };
+document.addEventListener('keydown', event => {
+  const name = KEYS[event.key], on = document.activeElement;
+  if (!name || page !== 'remote' || $('app').hidden || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (on?.matches('input, select') || document.querySelector('dialog[open]')) return;
+  if (on?.matches('button') && (event.key === 'Enter' || event.key === ' ')) return;
+  event.preventDefault(); press(name);
+});
+
+const typing = on => { $('typer').hidden = !on; $('typing').setAttribute('aria-expanded', on); };
+$('typing').onclick = () => { buzz(12); typing($('typer').hidden); if (!$('typer').hidden) $('type-text').focus(); };
+$('more').onclick = () => { const on = $('extra').hidden; $('extra').hidden = !on; $('more').setAttribute('aria-expanded', on); };
+$('off').onclick = act(async () => { buzz(35); await api('off', {}); toast('The TV is going off. Turn it on with its own remote.'); });
+$('typer').onsubmit = act(async () => { await api('text', { text: $('type-text').value }); buzz(15); toast('Sent to the TV'); });
+const clock = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
+let seeking = false;
+async function playing() {
+  let now; try { now = await api('playing'); } catch { return; }
+  // A text box was just picked on the TV, so the phone offers its keyboard.
+  if (now.typing !== playing.typing) { playing.typing = now.typing; typing(now.typing); }
+  $('more').hidden = !now.active;
+  $('now').hidden = !now.active; $('idle-art').toggleAttribute('hidden', now.active);
+  $('screen').classList.toggle('on', now.active);
+  if (!now.active) {
+    $('now-title').textContent = 'Nothing is playing';
+    $('now-detail').textContent = state.streaming ? 'Pick something below, or use the remote.' : 'Use the remote to find something.';
+    return;
+  }
+  const speed = String(now.speed);
+  if ($('speeds').dataset.at !== speed) {
+    $('speeds').dataset.at = speed;
+    $('speeds').replaceChildren(...[0.75, 1, 1.25, 1.5, 2].map(value => {
+      const button = el('button', { textContent: value + '\u00d7', onclick: act(async () => { await api('speed', { speed: value }); setTimeout(playing, 300); }) });
+      button.setAttribute('aria-pressed', value === now.speed);
+      return button;
+    }));
+  }
+  $('now-title').textContent = now.title; $('now-detail').textContent = now.detail + (now.playing ? '' : ', paused');
+  $('intro').hidden = !now.intro;
+  $('intro-text').textContent = now.intro === 'set' ? 'The intro is marked for every episode.' : now.intro === 'started' ? 'Now mark where the intro ends.' : 'Mark the intro once, and the TV can skip it in every episode.';
+  document.querySelectorAll('[data-mark]').forEach(b => b.hidden = b.dataset.mark !== 'start' && now.intro === 'none');
+  if (seeking) return;
+  $('now-at').max = now.duration || 1; $('now-at').value = now.position; fill();
+  $('now-pos').textContent = clock(now.position); $('now-end').textContent = clock(now.duration);
+}
+const fill = () => $('now-at').style.setProperty('--at', 100 * $('now-at').value / $('now-at').max + '%');
+$('now-at').oninput = () => { seeking = true; fill(); $('now-pos').textContent = clock($('now-at').value); };
+$('now-at').onchange = act(async () => { try { await api('seek', { to: Number($('now-at').value) }); } finally { setTimeout(() => seeking = false, 800); } });
+setInterval(() => { if (page === 'remote' && !$('app').hidden && !document.hidden) playing(); }, 1000);
+document.querySelectorAll('[data-mark]').forEach(b => b.onclick = act(async () => { await api('intro', { mark: b.dataset.mark }); setTimeout(playing, 400); }));
+$('forget').onclick = () => { token = ''; delete localStorage.token; login('Disconnected. To remove every phone, use Settings on the TV.'); };
+
+function show(next) {
+  state = next;
+  document.querySelector(`[name=mode][value=${state.streaming ? 'streaming' : 'all'}]`).checked = true;
+  $('streaming').hidden = !state.streaming;
+  drawPeople();
+  $('profile').hidden = !state.profile || !state.streaming; $('profile').textContent = `Sidebar, titles and Today's shows are for ${state.profile}, the profile in use on the TV.`;
+  {
+    const some = state.sources !== null || !$('picker').hidden;
+    document.querySelector(`[name=where][value=${some ? 'some' : 'all'}]`).checked = true;
+  }
+  $('daily-delete-row').hidden = $('daily-lead-row').hidden = !state.dailyDownload;
+  if (state.sources) $('chosen').textContent = state.sources.length === 1 ? '1 chat chosen' : `${state.sources.length} chats chosen`;
+  document.querySelectorAll('[data-setting]').forEach(box => box.checked = state[box.dataset.setting]);
+  $('status').textContent = state.problem || (state.scanning ? `Looking through your chats. ${state.titles} titles so far.`
+    : state.titles ? `${state.titles} titles. Open one to rename it, add a cover or hide it.` : 'No movies or series found yet.');
+  $('scan').disabled = state.scanning;
+  drawDaily();
+  const u = state.update, ready = u.step === 'available' || u.step === 'ready';
+  $('update-title').textContent = u.version ? `Teleplex ${u.version} is out` : `Teleplex ${state.version}`;
+  $('update-detail').textContent = u.problem || (u.step === 'checking' ? 'Checking' : u.step === 'downloading' ? `Downloading ${Math.round(u.progress * 100)}%`
+    : u.step === 'installing' ? 'Installing. Teleplex closes on the TV when it\'s done.' : ready ? u.notes || `You have ${state.version}.` : u.checked ? 'This is the latest version.' : '');
+  $('update').textContent = ready ? 'Update' : 'Check'; $('update').disabled = !ready && u.step !== 'none';
+}
+async function loadTitles() { titles = (await api('titles')).titles; draw(); drawDaily(); }
+
+const glyph = name => $('tab-icons').content.getElementById('i-' + name).firstElementChild.cloneNode(true);
+const saveDaily = keys => act(async () => { show(await api('daily', { keys })); })();
+let dailyShown = '';
+function drawDaily() {
+  const series = titles.filter(t => t.kind === 'series' && !t.hidden), list = state.daily || [];
+  const now = JSON.stringify([list, state.dailyLead, series.map(t => t.key + t.name)]);
+  if (now === dailyShown) return;
+  dailyShown = now;
+  const named = list.map(key => titles.find(t => t.key === key)).filter(Boolean);
+  $('daily').replaceChildren(...named.map((t, at) => {
+    const button = (icon, label, off, onclick) => { const b = el('button', { className: 'small-btn', disabled: off, onclick }, glyph(icon)); b.setAttribute('aria-label', label + ' ' + t.name); return b; };
+    const move = by => () => { const next = [...list]; next.splice(at + by, 0, next.splice(at, 1)[0]); saveDaily(next); };
+    return el('div', { className: 'row' }, el('i', { textContent: at + 1 }), el('div', {}, el('b', { textContent: t.name })),
+      button('up', 'Move up', !at, move(-1)), button('down', 'Move down', at === list.length - 1, move(1)), button('close', 'Remove', false, () => saveDaily(list.filter(k => k !== t.key))));
+  }));
+  $('daily-picker').replaceChildren(...series.sort((a, b) => a.name.localeCompare(b.name)).map(t => {
+    const box = el('input', { type: 'checkbox', checked: list.includes(t.key), onchange: () => saveDaily(box.checked ? [...state.daily, t.key] : state.daily.filter(k => k !== t.key)) });
+    return el('label', { className: 'row' }, el('div', {}, el('b', { textContent: t.name }), el('span', { className: 'small', textContent: describe(t) })), box);
+  }));
+  if (!series.length) $('daily-picker').append(el('div', { className: 'row small', textContent: 'No series found yet.' }));
+  $('leads').replaceChildren(...[[0, 'At start'], [20, '20 min'], [10, '10 min'], [5, '5 min']].map(([value, name]) => {
+    const b = el('button', { textContent: name, onclick: act(async () => show(await api('settings', { dailyLead: value }))) });
+    b.setAttribute('aria-pressed', value === state.dailyLead);
+    return b;
+  }));
+}
+$('daily-add').onclick = () => { const open = $('daily-picker').hidden; $('daily-picker').hidden = !open; $('daily-add').setAttribute('aria-expanded', open); $('daily-add').textContent = open ? 'Done choosing' : 'Choose shows'; };
+
+const picking = () => state.onlyPicked && titles.some(t => t.picked && !t.hidden);
+const shown = t => !t.hidden && (!picking() || t.picked);
+const describe = t => [t.kind === 'series' ? `Series | ${t.episodes} episode${t.episodes === 1 ? '' : 's'}` : t.kind === 'movie' ? 'Movie' : 'Long video', t.year || ''].filter(Boolean).join(' | ');
+
+// The same colors the TV gives to titles without a poster.
+const grounds = ['#4a1020', '#123b3a', '#3a2a10', '#1c2b4f', '#3b1846', '#24401f', '#4b2412', '#2b2b33'];
+function ground(name) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (Math.imul(hash, 31) + name.charCodeAt(i)) | 0;
+  return grounds[((hash % 8) + 8) % 8];
+}
+function paint(poster, t) {
+  poster.replaceChildren(); poster.style.backgroundImage = ''; poster.style.setProperty('--ground', ground(t.name));
+  if (t.cover) return cover(t.cover).then(url => poster.style.backgroundImage = `url(${url})`, () => {}).then(() => t.logo && cover(t.logo)).then(url => url && poster.replaceChildren(el('img', { src: url, alt: '' })), () => {});
+  if (t.mini) poster.style.backgroundImage = `url(data:image/jpeg;base64,${t.mini})`;
+  poster.append(el('em', { textContent: t.name }));
+}
+function card(t, note, onclick) {
+  const poster = el('div', { className: 'poster' });
+  paint(poster, t);
+  const button = el('button', { className: 'title' + (shown(t) ? '' : ' off'), onclick }, poster, el('span', { className: 'small', textContent: note }));
+  button.setAttribute('aria-label', t.name + ', ' + note);
+  return button;
+}
+function draw() {
+  $('kinds').replaceChildren(...Object.entries({ all: 'All', movie: 'Movies', series: 'Series', other: 'Other', off: 'Not shown' }).map(([key, name]) => {
+    const button = el('button', { textContent: name, onclick: () => { kind = key; draw(); } });
+    button.setAttribute('aria-pressed', key === kind);
+    return button;
+  }));
+  const words = $('title-search').value.trim().toLowerCase();
+  const list = titles.filter(t => t.name.toLowerCase().includes(words) && (kind === 'all' || (kind === 'off' ? !shown(t) : t.kind === kind)));
+  if (sort === 'name') list.sort((a, b) => a.name.replace(/^the /i, '').localeCompare(b.name.replace(/^the /i, '')));
+  if (sort === 'year') list.sort((a, b) => b.year - a.year || b.added - a.added);
+  $('titles').className = $('quick').className = $('edit-head').className = state.widePosters ? 'wide' : '';
+  $('edit-head').classList.add('head');
+  $('titles').replaceChildren(...list.map(t => card(t, shown(t) ? describe(t) : 'Not shown', () => edit(t))));
+  if (!list.length && titles.length) $('titles').append(el('p', { className: 'empty', textContent: words ? 'Nothing by that name.' : 'Nothing here.' }));
+  const quick = titles.filter(t => shown(t) && t.kind !== 'other').slice(0, 12);
+  $('quick-shelf').hidden = !quick.length || !state.streaming;
+  $('quick').replaceChildren(...quick.map(t => card(t, describe(t), act(async () => { await api('play', { key: t.key }); toast('Playing on the TV'); scrollTo({ top: 0, behavior: 'smooth' }); }))));
+}
+const sorts = { latest: 'Latest', name: 'A to Z', year: 'Year' };
+function menu(on, refocus) {
+  $('sort-list').hidden = !on; $('sorts').setAttribute('aria-expanded', on);
+  if (on) $('sort-list').querySelector('[aria-selected=true]').focus(); else if (refocus) $('sorts').focus();
+}
+function choose(key) {
+  sort = key; $('sorts').firstChild.textContent = sorts[key]; $('sorts').setAttribute('aria-label', 'Sort by: ' + sorts[key]);
+  $('sort-list').querySelectorAll('li').forEach(li => li.setAttribute('aria-selected', li.dataset.key === key));
+}
+$('sort-list').append(...Object.entries(sorts).map(([key, name]) => {
+  const li = el('li', { textContent: name, tabIndex: -1, onclick: () => { choose(key); menu(false, true); draw(); } });
+  li.dataset.key = key; li.setAttribute('role', 'option');
+  return li;
+}));
+choose(sort);
+$('sorts').onclick = () => menu($('sort-list').hidden);
+$('sorts').onkeydown = event => { if (event.key === 'ArrowDown') { event.preventDefault(); menu(true); } };
+$('sort-list').onkeydown = event => {
+  const at = document.activeElement, move = { ArrowDown: at.nextSibling, ArrowUp: at.previousSibling }[event.key];
+  if (event.key === 'Tab') return menu(false);
+  if (event.key.startsWith('Arrow')) { event.preventDefault(); move?.focus(); }
+  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); at.click(); }
+  if (event.key === 'Escape') menu(false, true);
+};
+document.addEventListener('pointerdown', event => { if (!event.target.closest('.pick')) menu(false); });
+function cover(name) {
+  if (!covers.has(name)) covers.set(name, api('cover?name=' + name).then(blob => URL.createObjectURL(blob)));
+  return covers.get(name);
+}
+
+function edit(t) {
+  open = t;
+  paint($('edit-poster'), t);
+  $('edit-heading').textContent = t.name;
+  $('edit-detail').textContent = describe(t);
+  $('edit-show').checked = shown(t);
+  $('edit-daily-row').hidden = t.kind !== 'series'; $('edit-daily').checked = state.daily.includes(t.key);
+  $('edit-name').value = t.name + (t.year ? ` (${t.year})` : '');
+  $('edit-url').value = ''; $('edit-error').textContent = '';
+  $('remove-cover').hidden = !t.cover; $('remove-logo').hidden = !t.logo; $('logo-url').value = '';
+  $('play').hidden = !shown(t);
+  if (!$('editor').open) $('editor').showModal();
+}
+// Runs a change on the open title, then shows the result.
+const change = (work, message, close) => async () => {
+  const buttons = $('editor').querySelectorAll('button');
+  $('edit-error').textContent = ''; buttons.forEach(b => b.disabled = true);
+  try {
+    await work(); await loadTitles(); toast(message);
+    const now = titles.find(t => t.key === open.key);
+    if (close || !now) $('editor').close(); else edit(now);
+  } catch (e) { $('edit-error').textContent = e.message; }
+  buttons.forEach(b => b.disabled = false);
+};
+$('edit-show').onchange = change(() => {
+  const on = $('edit-show').checked;
+  return api('title', state.onlyPicked ? { key: open.key, picked: on, hidden: false } : { key: open.key, hidden: !on });
+}, 'Saved');
+$('edit-daily').onchange = () => saveDaily($('edit-daily').checked ? [...state.daily, open.key] : state.daily.filter(k => k !== open.key));
+$('save-name').onclick = change(() => api('title', { key: open.key, name: $('edit-name').value }), 'Name saved', true);
+$('save-url').onclick = change(() => api('cover', { key: open.key, url: $('edit-url').value }), 'Cover saved on the TV');
+$('save-logo').onclick = change(() => api('cover', { key: open.key, url: $('logo-url').value, logo: true }), 'Logo saved on the TV');
+let forLogo = false;
+$('pick-file').onclick = () => { forLogo = false; $('file').click(); };
+$('pick-logo').onclick = () => { forLogo = true; $('file').click(); };
+$('file').onchange = () => {
+  const file = $('file').files[0]; $('file').value = '';
+  if (!file) return;
+  if (file.size > 12 * 1024 * 1024) return $('edit-error').textContent = 'That image is over 12 MB.';
+  change(() => api('cover?key=' + encodeURIComponent(open.key) + (forLogo ? '&logo=1' : ''), file, true), forLogo ? 'Logo saved on the TV' : 'Cover saved on the TV')();
+};
+$('remove-cover').onclick = change(() => api('title', { key: open.key, removeCover: true }), 'Cover removed');
+$('remove-logo').onclick = change(() => api('title', { key: open.key, removeLogo: true }), 'Logo removed');
+$('play').onclick = change(() => api('play', { key: open.key }), 'Playing on the TV', true);
+$('download').onclick = change(() => api('download', { key: open.key }), 'Downloading on the TV');
+$('close-editor').onclick = () => $('editor').close();
+$('editor').onclick = event => { if (event.target === $('editor')) $('editor').close(); };
+
+document.querySelectorAll('[name=mode]').forEach(r => r.onchange = act(async () => { try { show(await api('settings', { streaming: r.value === 'streaming' })); } finally { show(state); } }));
+document.querySelectorAll('[data-setting]').forEach(box => box.onchange = act(async () => { show(await api('settings', { [box.dataset.setting]: box.checked })); draw(); }));
+document.querySelectorAll('[name=where]').forEach(r => r.onchange = act(async () => {
+  $('picker').hidden = r.value === 'all';
+  if (r.value === 'all') { chosen.clear(); $('chosen').textContent = 'Pick the ones with movies and series.'; show(await api('sources', {})); toast('Looking in your whole account'); }
+  else { if (!chats) { $('chats').textContent = 'Loading your chats'; const found = await api('chats'); chats = found.chats; folders = found.folders; } drawChats(); }
+}));
+function drawChats() {
+  const words = $('chat-search').value.trim().toLowerCase();
+  $('chats').replaceChildren(...folders.filter(f => f.name.toLowerCase().includes(words)).map(f => {
+    const box = el('input', { type: 'checkbox', checked: f.chats.every(id => chosen.has(id)), onchange: () => { f.chats.forEach(id => box.checked ? chosen.add(id) : chosen.delete(id)); drawChats(); } });
+    return el('label', { className: 'row' }, el('div', {}, el('b', { textContent: f.name }), el('span', { className: 'small', textContent: `Folder | ${f.chats.length} chat${f.chats.length === 1 ? '' : 's'}` })), box);
+  }), ...chats.filter(c => c.title.toLowerCase().includes(words)).map(c => {
+    const box = el('input', { type: 'checkbox', checked: chosen.has(c.id), onchange: () => { box.checked ? chosen.add(c.id) : chosen.delete(c.id); drawChats(); } });
+    const name = c.kind[0].toUpperCase() + c.kind.slice(1);
+    return el('label', { className: 'row' }, el('div', {}, el('b', { textContent: c.title }), el('span', { className: 'small', textContent: c.videos ? `${name} | ${c.videos} videos found` : name })), box);
+  }));
+  count();
+}
+function count() { $('save-chats').disabled = !chosen.size; $('save-chats').textContent = chosen.size ? `Use ${chosen.size} chat${chosen.size === 1 ? '' : 's'}` : 'Use these chats'; }
+$('chat-search').oninput = drawChats;
+$('title-search').oninput = draw;
+$('save-chats').onclick = act(async () => { show(await api('sources', { chats: [...chosen] })); $('picker').hidden = true; toast('Saved. The TV is looking through them now.'); });
+$('chosen').parentElement.onclick = () => { if (state.sources && $('picker').hidden) document.querySelector('[name=where][value=some]').onchange(); };
+$('show-all').onclick = act(async () => { show(await api('showall', {})); await loadTitles(); toast('Every title shows on the TV'); });
+$('backup').onclick = act(async () => {
+  const password = prompt('Choose a password for the backup, 6 letters or more. You need it to restore.');
+  if (!password) return;
+  toast('Saving. Keep this page open.');
+  const answer = await fetch('/api/backup', { method: 'POST', headers: { 'X-Token': token, 'X-Pin': pin }, body: JSON.stringify({ password }) });
+  if (!answer.ok) {
+    const data = await answer.json();
+    if (data.pin) { pin = ''; pin = await askPin(data.why); return toast('Press Save again'); }
+    throw new Error(data.error);
+  }
+  const link = el('a', { href: URL.createObjectURL(await answer.blob()), download: 'teleplex-backup.tpb' });
+  link.click();
+  toast('Backup saved. The TV is restarting.');
+});
+document.querySelectorAll('.restore').forEach(button => button.onclick = () => $('restore-file').click());
+$('restore-file').onchange = () => {
+  const file = $('restore-file').files[0]; $('restore-file').value = '';
+  if (file) act(async () => {
+    const password = prompt('The password of this backup');
+    if (!password) return;
+    toast('Restoring. Keep this page open.');
+    const answer = await fetch('/api/restore', { method: 'POST', headers: { 'X-Token': token, 'X-Pin': pin, 'X-Password': encodeURIComponent(password) }, body: file });
+    const data = await answer.json();
+    if (data.pin) { pin = ''; pin = await askPin(data.why); return toast('Choose the file again'); }
+    if (!answer.ok) throw new Error(data.error);
+    toast('Restored. The TV is restarting.');
+  })();
+};
+$('update').onclick = act(async () => { const asked = state.update.version; show(await api('update', {})); if (asked) toast('Look at the TV. Android may ask you to allow it.'); });
+$('scan').onclick = act(async () => show(await api('scan', {})));
+let asked = false;
+$('done').onclick = act(async () => {
+  // Home is built around these, so finishing without any gets one reminder.
+  if (!asked && state.streaming && !state.daily.length && titles.some(t => t.kind === 'series' && !t.hidden)) {
+    asked = true;
+    if ($('daily-picker').hidden) $('daily-add').click();
+    $('daily-title').scrollIntoView({ behavior: 'smooth' });
+    return toast("Pick the shows you watch every day, or press Finish setup again to skip this.");
+  }
+  await api('done', {}); toast('Your TV is ready'); go('remote'); });
+
+setInterval(async () => {
+  if ($('app').hidden || document.hidden) return;
+  const before = state;
+  try { show(await api('state')); route(); if ((state.titles !== before.titles || state.scanning !== before.scanning) && !$('editor').open) await loadTitles(); } catch {}
+}, 3000);
+start();
+</script>
+</body>
+</html>

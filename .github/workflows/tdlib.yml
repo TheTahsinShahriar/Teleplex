@@ -1,0 +1,72 @@
+name: Build TDLib
+
+# Builds the native libraries in app/libs and the Java binding in org/drinkless/tdlib
+# from Telegram's source, using TDLib's own Android scripts.
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/tdlib.yml]
+
+permissions:
+  contents: read
+
+env:
+  TDLIB_COMMIT: 207f3be7b58b2a2b9f0a066b5b6ef18782b8b517 # 1.8.46
+  OPENSSL_TAG: openssl-3.5.10
+  NDK: 27.3.13750724
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    steps:
+      - name: Get TDLib
+        run: |
+          git init -q td && cd td
+          git fetch -q --depth 1 https://github.com/tdlib/td "$TDLIB_COMMIT"
+          git checkout -q FETCH_HEAD
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq gperf ninja-build
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" "cmake;3.22.1" "platforms;android-34" > /dev/null
+
+      # One processor type per job, Android 6 and up, 16 KB memory pages.
+      - name: Adjust the scripts
+        working-directory: td/example/android
+        run: |
+          sed -i 's/for ABI in .* ; do/for ABI in ${{ matrix.abi }} ; do/' build-openssl.sh build-tdlib.sh
+          sed -i -E 's/^( *ANDROID_API(32|64)=).*/\123/; s/echo "no-shared"/echo "no-shared no-apps no-tests"/' build-openssl.sh
+          sed -i 's/-DANDROID_PLATFORM=android-16/-DANDROID_PLATFORM=android-23 -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON/' build-tdlib.sh
+          git diff
+
+      - name: Build OpenSSL
+        working-directory: td/example/android
+        run: ./build-openssl.sh "$ANDROID_HOME" "$NDK" third-party/openssl "$OPENSSL_TAG"
+
+      - name: Build TDLib
+        working-directory: td/example/android
+        run: ./build-tdlib.sh "$ANDROID_HOME" "$NDK" third-party/openssl c++_static Java
+
+      - name: Check and collect
+        run: |
+          mkdir -p out/libs/${{ matrix.abi }} out/java
+          cp td/example/android/tdlib/libs/${{ matrix.abi }}/libtdjni.so out/libs/${{ matrix.abi }}/
+          cp -r td/example/android/tdlib/java/org out/java/
+          so=out/libs/${{ matrix.abi }}/libtdjni.so
+          readelf -lW "$so" | grep LOAD
+          readelf -dW "$so" | grep NEEDED
+          # Only 64-bit devices use 16 KB pages.
+          if [ "${{ matrix.abi }}" = arm64-v8a ]; then
+            readelf -lW "$so" | awk '$1 == "LOAD" && $NF != "0x4000" { bad = 1 } END { exit bad }'
+          fi
+          (cd out && find . -type f | sort | xargs sha256sum)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tdlib-${{ matrix.abi }}
+          path: out
